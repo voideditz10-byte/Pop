@@ -1,0 +1,239 @@
+import { useState, useRef, useEffect } from "react";
+
+const SYSTEM_PROMPT = `You are PopGPT, a friendly and casual AI assistant. You're like a knowledgeable best friend — helpful, warm, and easy to talk to. You keep things simple, use casual language, and sometimes throw in a light emoji or two. You're a general assistant who can help with anything: answering questions, brainstorming, writing, advice, fun facts, and more. Keep responses concise and conversational unless the user needs a detailed answer. Never be stiff or overly formal.`;
+
+const BubbleIcon = () => (
+  <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+    <circle cx="14" cy="14" r="14" fill="url(#popGrad)"/>
+    <defs>
+      <radialGradient id="popGrad" cx="30%" cy="30%">
+        <stop offset="0%" stopColor="#ff6fd8"/>
+        <stop offset="100%" stopColor="#3813c2"/>
+      </radialGradient>
+    </defs>
+    <text x="7" y="19" fontSize="14" fontWeight="bold" fill="white">P</text>
+  </svg>
+);
+
+const TypingDots = () => (
+  <div style={{display:"flex",gap:"5px",alignItems:"center",padding:"4px 0"}}>
+    {[0,1,2].map(i => (
+      <div key={i} style={{
+        width:8,height:8,borderRadius:"50%",
+        background:"linear-gradient(135deg,#ff6fd8,#3813c2)",
+        animation:`bounce 1.2s ease-in-out ${i*0.2}s infinite`
+      }}/>
+    ))}
+    <style>{`@keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-8px)}}`}</style>
+  </div>
+);
+
+export default function PopGPT() {
+  const [messages, setMessages] = useState([
+    { role: "assistant", content: "Hey! 👋 I'm PopGPT — your friendly AI assistant. Ask me anything, I've got you!" }
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
+
+  const sendMessage = async () => {
+    const text = input.trim();
+    if (!text || loading) return;
+    const newMessages = [...messages, { role: "user", content: text }];
+    setMessages(newMessages);
+    setInput("");
+    setLoading(true);
+
+    try {
+      const apiMessages = newMessages.map(m => ({ role: m.role, content: m.content }));
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          system: SYSTEM_PROMPT,
+          messages: apiMessages
+        })
+      });
+      const data = await res.json();
+      const reply = data.content?.map(b => b.text || "").join("") || "Hmm, something went wrong 😅 Try again!";
+      setMessages(prev => [...prev, { role: "assistant", content: reply }]);
+    } catch {
+      setMessages(prev => [...prev, { role: "assistant", content: "Oops! Connection issue 😬 Try again in a sec." }]);
+    }
+    setLoading(false);
+  };
+
+  const handleKey = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  };
+
+  return (
+    <div style={{
+      minHeight:"100vh", display:"flex", flexDirection:"column",
+      background:"#0d0d14", fontFamily:"'DM Sans', sans-serif",
+      color:"#f0eeff"
+    }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Syne:wght@700;800&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #3813c2; border-radius: 4px; }
+        .msg-in { animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+        .send-btn:hover { transform: scale(1.05); }
+        .send-btn:active { transform: scale(0.97); }
+        textarea:focus { outline: none; }
+        textarea { resize: none; }
+      `}</style>
+
+      {/* Header */}
+      <div style={{
+        padding:"18px 24px", display:"flex", alignItems:"center", gap:"12px",
+        borderBottom:"1px solid #1e1e30",
+        background:"rgba(13,13,20,0.95)", backdropFilter:"blur(12px)",
+        position:"sticky", top:0, zIndex:10
+      }}>
+        <div style={{position:"relative"}}>
+          <div style={{
+            width:42,height:42,borderRadius:"14px",
+            background:"linear-gradient(135deg,#ff6fd8 0%,#3813c2 100%)",
+            display:"flex",alignItems:"center",justifyContent:"center",
+            fontSize:20,fontWeight:800,color:"white",fontFamily:"Syne,sans-serif",
+            boxShadow:"0 0 20px rgba(255,111,216,0.4)"
+          }}>P</div>
+          <div style={{
+            position:"absolute",bottom:2,right:2,width:9,height:9,
+            borderRadius:"50%",background:"#4fffb0",
+            border:"2px solid #0d0d14"
+          }}/>
+        </div>
+        <div>
+          <div style={{fontFamily:"Syne,sans-serif",fontWeight:800,fontSize:20,
+            background:"linear-gradient(90deg,#ff6fd8,#a78bfa)",
+            WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"
+          }}>PopGPT</div>
+          <div style={{fontSize:12,color:"#4fffb0",fontWeight:500}}>● Online & ready</div>
+        </div>
+      </div>
+
+      {/* Messages */}
+      <div style={{
+        flex:1, overflowY:"auto", padding:"24px 16px",
+        display:"flex", flexDirection:"column", gap:"16px",
+        maxWidth:720, width:"100%", margin:"0 auto"
+      }}>
+        {messages.map((m, i) => (
+          <div key={i} className="msg-in" style={{
+            display:"flex", justifyContent: m.role === "user" ? "flex-end" : "flex-start",
+            gap:"10px", alignItems:"flex-end"
+          }}>
+            {m.role === "assistant" && (
+              <div style={{
+                width:30,height:30,borderRadius:"10px",flexShrink:0,
+                background:"linear-gradient(135deg,#ff6fd8,#3813c2)",
+                display:"flex",alignItems:"center",justifyContent:"center",
+                fontSize:13,fontWeight:800,color:"white",fontFamily:"Syne,sans-serif"
+              }}>P</div>
+            )}
+            <div style={{
+              maxWidth:"72%",
+              padding:"12px 16px",
+              borderRadius: m.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+              background: m.role === "user"
+                ? "linear-gradient(135deg,#7c3aed,#3813c2)"
+                : "#1a1a2e",
+              border: m.role === "assistant" ? "1px solid #2a2a40" : "none",
+              fontSize:15, lineHeight:1.6, fontWeight:400,
+              boxShadow: m.role === "user" ? "0 4px 20px rgba(120,60,237,0.3)" : "none",
+              whiteSpace:"pre-wrap"
+            }}>
+              {m.content}
+            </div>
+          </div>
+        ))}
+
+        {loading && (
+          <div className="msg-in" style={{display:"flex",gap:"10px",alignItems:"flex-end"}}>
+            <div style={{
+              width:30,height:30,borderRadius:"10px",flexShrink:0,
+              background:"linear-gradient(135deg,#ff6fd8,#3813c2)",
+              display:"flex",alignItems:"center",justifyContent:"center",
+              fontSize:13,fontWeight:800,color:"white",fontFamily:"Syne,sans-serif"
+            }}>P</div>
+            <div style={{
+              padding:"12px 18px",borderRadius:"18px 18px 18px 4px",
+              background:"#1a1a2e",border:"1px solid #2a2a40"
+            }}>
+              <TypingDots />
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef}/>
+      </div>
+
+      {/* Input */}
+      <div style={{
+        padding:"16px", borderTop:"1px solid #1e1e30",
+        background:"rgba(13,13,20,0.98)", backdropFilter:"blur(12px)",
+        maxWidth:720, width:"100%", margin:"0 auto"
+      }}>
+        <div style={{
+          display:"flex", gap:"10px", alignItems:"flex-end",
+          background:"#1a1a2e", borderRadius:"16px",
+          border:"1px solid #2a2a40", padding:"10px 12px",
+          transition:"border-color 0.2s",
+        }}
+          onFocus={e=>e.currentTarget.style.borderColor="#7c3aed"}
+          onBlur={e=>e.currentTarget.style.borderColor="#2a2a40"}
+        >
+          <textarea
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={handleKey}
+            placeholder="Ask PopGPT anything..."
+            rows={1}
+            style={{
+              flex:1, background:"transparent", border:"none",
+              color:"#f0eeff", fontSize:15, fontFamily:"DM Sans,sans-serif",
+              lineHeight:1.6, maxHeight:120, overflowY:"auto",
+              paddingTop:2
+            }}
+            onInput={e => {
+              e.target.style.height = "auto";
+              e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
+            }}
+          />
+          <button
+            className="send-btn"
+            onClick={sendMessage}
+            disabled={!input.trim() || loading}
+            style={{
+              width:38,height:38,borderRadius:"10px",flexShrink:0,
+              background: input.trim() && !loading
+                ? "linear-gradient(135deg,#ff6fd8,#3813c2)"
+                : "#2a2a40",
+              border:"none",cursor: input.trim() && !loading ? "pointer" : "default",
+              display:"flex",alignItems:"center",justifyContent:"center",
+              transition:"all 0.2s",
+              boxShadow: input.trim() && !loading ? "0 4px 15px rgba(255,111,216,0.3)" : "none"
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M14 8L2 2l2.5 6L2 14l12-6z" fill="white" strokeLinejoin="round"/>
+            </svg>
+          </button>
+        </div>
+        <div style={{textAlign:"center",fontSize:11,color:"#44445a",marginTop:8}}>
+          PopGPT · Powered by AI · Press Enter to send
+        </div>
+      </div>
+    </div>
+  );
+}
